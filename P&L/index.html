@@ -3743,6 +3743,19 @@ function _drawProdchTable() {
     return row ? (row[ch] || 0) : 0;
   }
 
+  // cogs 역산: 매출액 - 공헌이익(PROD_CH_DATA) - 판매경비(03~09)
+  var _sfAccts = ['03. 지급수수료','04. 시장개척비','05. 시험개발비','06. 운반비','07. 선전광고료','08. 용역비','09. 전자상거래지급수수료'];
+  ['25','26'].forEach(function(yr2) {
+    if (!_acctCache[yr2]) _acctCache[yr2] = {};
+    _acctCache[yr2]['cogs'] = {};
+    ['__total__'].concat(chKeys).forEach(function(ch) {
+      var s = chS(ch, yr2);
+      var c = chC(ch, yr2);
+      var sf = _sfAccts.reduce(function(t,ak){ return t+getAcct(ak,yr2,ch); }, 0);
+      _acctCache[yr2]['cogs'][ch] = s - c - sf;
+    });
+  });
+
   // PROD_CH_ACCT_DATA 직접 사용으로 안분 불필요
 
   var _fmtM = function(v){ return v==null?'-':Math.round(v/1e6).toLocaleString(); };
