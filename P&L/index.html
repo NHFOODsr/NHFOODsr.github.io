@@ -3316,25 +3316,34 @@ function drawChProdTable() {
       return total / 1000000;
     }
 
-    // 02. 매출원가: CH_ACCT_DATA 채널 전체 × (품목 매출/채널 총매출) 비율 배분
+    // 02. 매출원가: PROD_CH_DATA 공헌이익 역산 (매출액 - 공헌이익 - 판매경비03~09)
     if (acct === '02. 매출원가') {
-      var chTotal02 = _chAcctSumRaw(ch, yr2, acct, ms); // kimchiExcl 미적용 원본
-      var chTotalSales = _chAcctSumRaw(ch, yr2, '01. 매출액', ms);
-      var prodSales = 0;
+      // 공헌이익: PROD_CH_DATA에서 직접
+      var contrib = 0;
+      if (typeof PROD_CH_DATA !== 'undefined' && PROD_CH_DATA[prodName] && PROD_CH_DATA[prodName][ch] && PROD_CH_DATA[prodName][ch][yr2]) {
+        var yrD = PROD_CH_DATA[prodName][ch][yr2];
+        ms.forEach(function(m){ contrib += (yrD[m] ? yrD[m][1] : 0); });
+      }
+      // 매출액
+      var prodSales02 = 0;
       if (typeof PROD_CH_ACCT_DATA !== 'undefined' && PROD_CH_ACCT_DATA[prodName]) {
         for (var d1k in PROD_CH_ACCT_DATA[prodName]) {
           var cd = PROD_CH_ACCT_DATA[prodName][d1k][ch];
           if (!cd || !cd[yr2] || !cd[yr2].sales) continue;
-          ms.forEach(function(m){ prodSales += (cd[yr2].sales[m] || 0); });
+          ms.forEach(function(m){ prodSales02 += (cd[yr2].sales[m] || 0); });
         }
       }
-      var ratio = chTotalSales ? prodSales / chTotalSales : 0;
-      var allocated = chTotal02 * ratio;
-      // 김치교지비 차감: 포장김치 품목만 적용
-      if (kimchiExclMode && prodName === '포장김치') {
-        allocated -= _kimchiExclCh(ch, yr2, ms);
+      // 판매경비(03~09) 합계
+      var selling02 = 0;
+      var sa02 = ['03. 지급수수료','04. 시장개척비','05. 시험개발비','06. 운반비','07. 선전광고료','08. 용역비','09. 전자상거래지급수수료'];
+      if (typeof PROD_CH_ACCT_DATA !== 'undefined' && PROD_CH_ACCT_DATA[prodName]) {
+        for (var d1k in PROD_CH_ACCT_DATA[prodName]) {
+          var chD02 = PROD_CH_ACCT_DATA[prodName][d1k][ch];
+          if (!chD02 || !chD02[yr2]) continue;
+          sa02.forEach(function(sa){ if(!chD02[yr2][sa]) return; ms.forEach(function(m){ selling02 += (chD02[yr2][sa][m]||0); }); });
+        }
       }
-      return allocated / 1000000;
+      return (prodSales02 - contrib - selling02) / 1000000;
     }
 
     // 10~13: CH_ACCT_DATA 채널 전체 × 품목 매출 비율 배분
