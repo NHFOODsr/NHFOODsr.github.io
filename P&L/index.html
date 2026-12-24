@@ -3828,7 +3828,7 @@ function _drawProdchTable() {
         var _exclCh = ch === '__total__'
           ? chKeys.reduce(function(t,cc){ return t+_kimchiExclCh(cc,'26',ms); },0)
           : _kimchiExclCh(ch,'26',ms);
-        cc26 += _exclCh;
+        cc26 -= _exclCh;  // 음수를 빼므로 공헌이익 증가
       }
       var totS26ch = chS('__total__','26');
       var totS25ch = chS('__total__','25');
@@ -3840,8 +3840,24 @@ function _drawProdchTable() {
       else if (row.key==='rate_contrib'){v26=s26?cc26/s26:null;v25=s25?cc25/s25:null;}
       else if (row.key==='cogs'){v26=getAcct('cogs','26',ch);v25=getAcct('cogs','25',ch);}
       else if (row.key==='rate_cogs'){var a26=getAcct('cogs','26',ch);var a25=getAcct('cogs','25',ch);v26=s26?a26/s26:null;v25=s25?a25/s25:null;}
-      else if (row.key==='sf'){['03. 지급수수료','04. 시장개척비','05. 시험개발비','06. 운반비','07. 선전광고료','08. 용역비','09. 전자상거래지급수수료'].forEach(function(ak){v26=(v26||0)+getAcct(ak,'26',ch);v25=(v25||0)+getAcct(ak,'25',ch);});}
-      else if (row.key.match(/^0[3-9]/)){v26=getAcct(row.key,'26',ch);v25=getAcct(row.key,'25',ch);}
+      else if (row.key==='sf'){
+        ['03. 지급수수료','04. 시장개척비','05. 시험개발비','06. 운반비','07. 선전광고료','08. 용역비','09. 전자상거래지급수수료'].forEach(function(ak){v26=(v26||0)+getAcct(ak,'26',ch);v25=(v25||0)+getAcct(ak,'25',ch);});
+        if (kimchiExclMode && prodName === '포장김치') {
+          var _exclSf = ch === '__total__'
+            ? chKeys.reduce(function(t,cc){ return t+_kimchiExclCh(cc,'26',ms); },0)
+            : _kimchiExclCh(ch,'26',ms);
+          v26 += _exclSf;
+        }
+      }
+      else if (row.key.match(/^0[3-9]/)){
+        v26=getAcct(row.key,'26',ch);v25=getAcct(row.key,'25',ch);
+        if (kimchiExclMode && prodName === '포장김치' && row.key === '03. 지급수수료') {
+          var _exclFee = ch === '__total__'
+            ? chKeys.reduce(function(t,cc){ return t+_kimchiExclCh(cc,'26',ms); },0)
+            : _kimchiExclCh(ch,'26',ms);
+          v26 += _exclFee;  // 음수를 더함 = 지급수수료 감소
+        }
+      }
       else if (row.key==='mk'){v26=getAcct('mk','26',ch);v25=getAcct('mk','25',ch);}
       else if (row.key==='mg'){v26=getAcct('mg','26',ch);v25=getAcct('mg','25',ch);}
       else if (row.key==='oi'){v26=getAcct('oi','26',ch);v25=getAcct('oi','25',ch);}
