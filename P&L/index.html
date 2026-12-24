@@ -3324,6 +3324,9 @@ function drawChProdTable() {
         var yrD = PROD_CH_DATA[prodName][ch][yr2];
         ms.forEach(function(m){ contrib += (yrD[m] ? yrD[m][1] : 0); });
       }
+      if (kimchiExclMode && prodName === '포장김치') {
+        contrib -= _kimchiExclCh(ch, yr2, ms);  // 음수 빼기 = contrib 증가 = 역산 매출원가 감소
+      }
       // 매출액
       var prodSales02 = 0;
       if (typeof PROD_CH_ACCT_DATA !== 'undefined' && PROD_CH_ACCT_DATA[prodName]) {
@@ -3838,8 +3841,8 @@ function _drawProdchTable() {
       if (row.key==='sales'){v26=s26;v25=s25;}
       else if (row.key==='contrib'){v26=cc26;v25=cc25;}
       else if (row.key==='rate_contrib'){v26=s26?cc26/s26:null;v25=s25?cc25/s25:null;}
-      else if (row.key==='cogs'){v26=getAcct('cogs','26',ch);v25=getAcct('cogs','25',ch);}
-      else if (row.key==='rate_cogs'){var a26=getAcct('cogs','26',ch);var a25=getAcct('cogs','25',ch);v26=s26?a26/s26:null;v25=s25?a25/s25:null;}
+      else if (row.key==='cogs'){v26=getAcct('cogs','26',ch);v25=getAcct('cogs','25',ch);if(kimchiExclMode&&prodName==='포장김치'){var _ec=ch==='__total__'?chKeys.reduce(function(t,cc){return t+_kimchiExclCh(cc,'26',ms);},0):_kimchiExclCh(ch,'26',ms);v26+=_ec;}}
+      else if (row.key==='rate_cogs'){var a26=getAcct('cogs','26',ch);if(kimchiExclMode&&prodName==='포장김치'){var _erc=ch==='__total__'?chKeys.reduce(function(t,cc){return t+_kimchiExclCh(cc,'26',ms);},0):_kimchiExclCh(ch,'26',ms);a26+=_erc;}var a25=getAcct('cogs','25',ch);v26=s26?a26/s26:null;v25=s25?a25/s25:null;}
       else if (row.key==='sf'){
         ['03. 지급수수료','04. 시장개척비','05. 시험개발비','06. 운반비','07. 선전광고료','08. 용역비','09. 전자상거래지급수수료'].forEach(function(ak){v26=(v26||0)+getAcct(ak,'26',ch);v25=(v25||0)+getAcct(ak,'25',ch);});
       }
