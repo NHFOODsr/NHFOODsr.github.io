@@ -1818,7 +1818,7 @@ function toggleKimchiExcl() {
   }
 }
 
-const dashS = { period: '누계' };
+const dashS = { period: '누계', feeExpand: false };
 const monthlyS = { metric: '공헌이익', period: '당월' };
 const chS = { period: '누계', d1: '전체', page: 0, perPage: 3 };
 
@@ -2427,10 +2427,12 @@ function renderDashboardTable() {
   </tr></thead><tbody>`;
 
   for (const row of rows) {
+    if (row.key.match(/^0[3-9]/) && !dashS.feeExpand) continue;
     const bgS=row.bold?'background:#F9FBFF;font-weight:700;':(row.isGrp?'background:#FAFBFD;':'');
     const padS=row.indent===2?'padding-left:28px;':row.indent===1?'padding-left:16px;':'';
     const colorS=row.bold?'color:#1B3D6F;font-weight:700;':row.indent===2?'color:#6B7A8D;':'color:#3B4A5C;';
-    let rh=`<tr style="${bgS}"><td style="padding:5px 12px;${BD}${padS}${colorS}">${row.label}</td>`;
+    const feeToggle = row.key==='sf' ? '<span onclick="dashS.feeExpand=!dashS.feeExpand;renderDashboardTable();" style="cursor:pointer;margin-left:6px;font-size:10px;color:#1565C0;">'+(dashS.feeExpand?'▲ 접기':'▼ 펼치기')+'</span>' : '';
+    let rh=`<tr style="${bgS}"><td style="padding:5px 12px;${BD}${padS}${colorS}">${row.label}${feeToggle}</td>`;
     for (const cd of catData) {
       const v26=getVal(cd,row.key,true), v25=getVal(cd,row.key,false);
       if (row.isPct) {
@@ -2922,6 +2924,10 @@ function setTop10D1(d1){top10S.d1=d1;top10S.page=0;renderTop10Table();}
 const chacctS = { ch: null, period: '누계', feeExpanded: false };
 
 function _chAcctSum(ch, yr2, acct, ms) {
+  if (ch === '전체') {
+    var allChs = typeof CH_ACCT_DATA !== 'undefined' ? Object.keys(CH_ACCT_DATA).filter(function(c){return c!=='부가세';}) : [];
+    return allChs.reduce(function(t,c){ return t+_chAcctSum(c,yr2,acct,ms); }, 0);
+  }
   var total = 0;
   // 01.매출액 / 02.매출원가 / 10~13: CH_ACCT_DATA 사용
   var chAcctTargets = ['01. 매출액','02. 매출원가','10. 마케팅부 판관비','11. 경영지원부 판관비','12. 영업외수익','13. 영업외비용'];
@@ -2992,7 +2998,9 @@ function renderChAcctTab() {
       if(db) for(var d1 in db){ var yr=db[d1]['26']; if(yr) ms2.forEach(function(m){ sb+=(yr[m]?yr[m][0]:0); }); }
       return sb-sa;
     });
-  var html = '';
+  var html = '<div onclick="selectChAcct(\'전체\')" style="padding:5px 8px;cursor:pointer;font-size:11px;border-radius:4px;margin-bottom:4px;border:1px solid #C8D8EA;'
+    + (chacctS.ch==='전체' ? 'background:#1B3D6F;color:#fff;font-weight:700;' : 'background:#EAF0FB;color:#1B3D6F;font-weight:600;')
+    + '">전체합계</div>';
   chs.forEach(function(ch) {
     var isActive = chacctS.ch === ch;
     html += '<div data-ch="' + ch.replace(/'/g,"&#39;") + '" onclick="selectChAcct(\'' + ch.replace(/'/g,"\\'") + '\')" style="padding:5px 8px;cursor:pointer;font-size:11px;border-radius:4px;margin-bottom:2px;'
@@ -3027,7 +3035,7 @@ function drawChAcctTable() {
   if (!ch || !panelEl) return;
   if (emptyEl) emptyEl.style.display = 'none';
   panelEl.style.display = 'block';
-  if (titleEl) titleEl.textContent = ch + ' 채널 계정별 손익';
+  if (titleEl) titleEl.textContent = (ch==='전체' ? '전체 합계' : ch + ' 채널') + ' 계정별 손익';
 
   var {fm, tm} = _getFromTo();
   var msCumul = Array.from({length:tm-fm+1},function(_,i){return fm+i;});
@@ -3058,7 +3066,17 @@ function drawChAcctTable() {
   }
 
   function getFeeNote(yr2, ng, ms) {
-    if (typeof FEE_NOTE_DATA === 'undefined' || !FEE_NOTE_DATA[ch]) return 0;
+    if (typeof FEE_NOTE_DATA === 'undefined') return 0;
+    if (ch === '전체') {
+      return Object.keys(FEE_NOTE_DATA).reduce(function(tot, c) {
+        var chd = FEE_NOTE_DATA[c]['전체'] || {};
+        if (!chd[yr2] || !chd[yr2][ng]) return tot;
+        var mon = chd[yr2][ng];
+        for (var i=0;i<ms.length;i++) tot += (mon[ms[i]]||0);
+        return tot;
+      }, 0) / 1000000;
+    }
+    if (!FEE_NOTE_DATA[ch]) return 0;
     var chd = FEE_NOTE_DATA[ch]['전체'] || {};
     if (!chd[yr2] || !chd[yr2][ng]) return 0;
     var mon = chd[yr2][ng]; var t = 0;
@@ -3139,11 +3157,14 @@ function drawChAcctTable() {
         + '</tr>';
       if (exp) {
         // FEE_NOTE_DATA 실제 키 동적 추출
-        var _feeD = typeof FEE_NOTE_DATA !== 'undefined' && FEE_NOTE_DATA[ch] && FEE_NOTE_DATA[ch]['전체'];
         var _feeKeys = [];
-        if (_feeD) {
+        if (typeof FEE_NOTE_DATA !== 'undefined') {
           var _ks = new Set();
-          ['25','26'].forEach(function(y){ if(_feeD[y]) Object.keys(_feeD[y]).forEach(function(k){_ks.add(k);}); });
+          var _feeSrc = ch === '전체' ? Object.keys(FEE_NOTE_DATA) : (FEE_NOTE_DATA[ch] ? [ch] : []);
+          _feeSrc.forEach(function(cc) {
+            var _feeD = FEE_NOTE_DATA[cc] && FEE_NOTE_DATA[cc]['전체'];
+            if (_feeD) ['25','26'].forEach(function(y){ if(_feeD[y]) Object.keys(_feeD[y]).forEach(function(k){_ks.add(k);}); });
+          });
           _feeKeys = Array.from(_ks);
         }
         var feeGroups = _feeKeys.map(function(k){ return {key:k,label:k}; });
@@ -3206,7 +3227,9 @@ function renderChProdTab() {
       if(db) for(var d1 in db){ var yr=db[d1]['26']; if(yr) ms3.forEach(function(m){ sb+=(yr[m]?yr[m][0]:0); }); }
       return sb-sa;
     });
-  var html = '';
+  var html = '<div onclick="selectChProd(\'전체\')" style="padding:5px 8px;cursor:pointer;font-size:11px;border-radius:4px;margin-bottom:4px;border:1px solid #C8D8EA;'
+    + (chprodS.ch==='전체' ? 'background:#1B3D6F;color:#fff;font-weight:700;' : 'background:#EAF0FB;color:#1B3D6F;font-weight:600;')
+    + '">전체합계</div>';
   chs.forEach(function(ch) {
     var isActive = chprodS.ch === ch;
     html += '<div data-ch="' + ch.replace(/'/g,"&#39;") + '" onclick="selectChProd(\'' + ch.replace(/'/g,"\\'") + '\')" style="padding:5px 8px;cursor:pointer;font-size:11px;border-radius:4px;margin-bottom:2px;'
@@ -3263,7 +3286,7 @@ function drawChProdTable() {
 
   if (emptyEl) emptyEl.style.display = 'none';
   if (panelEl) panelEl.style.display = 'block';
-  if (titleEl) titleEl.textContent = ch + ' 채널 품목별 손익';
+  if (titleEl) titleEl.textContent = (ch==='전체' ? '전체 합계' : ch + ' 채널') + ' 품목별 손익';
 
   var {fm, tm} = _getFromTo();
   var isCumul = chprodS.period === '누계';
@@ -3274,12 +3297,21 @@ function drawChProdTable() {
   var prodSales = [];
   if (typeof PROD_CH_DATA !== 'undefined') {
     for (var prod in PROD_CH_DATA) {
-      if (!PROD_CH_DATA[prod][ch]) continue;
-      var s26 = 0;
-      ms.forEach(function(m){ if(PROD_CH_DATA[prod][ch]['26'] && PROD_CH_DATA[prod][ch]['26'][m]) s26 += (PROD_CH_DATA[prod][ch]['26'][m][0] || 0); });
-      var s25 = 0;
-      ms.forEach(function(m){ if(PROD_CH_DATA[prod][ch]['25'] && PROD_CH_DATA[prod][ch]['25'][m]) s25 += (PROD_CH_DATA[prod][ch]['25'][m][0] || 0); });
-      prodSales.push({ name: prod, s26: s26/1000, s25: s25/1000 });
+      var s26 = 0, s25 = 0;
+      if (ch === '전체') {
+        // 전체합계: 모든 채널 합산
+        Object.keys(PROD_CH_DATA[prod]).forEach(function(cc) {
+          ms.forEach(function(m){
+            if(PROD_CH_DATA[prod][cc]['26'] && PROD_CH_DATA[prod][cc]['26'][m]) s26 += (PROD_CH_DATA[prod][cc]['26'][m][0] || 0);
+            if(PROD_CH_DATA[prod][cc]['25'] && PROD_CH_DATA[prod][cc]['25'][m]) s25 += (PROD_CH_DATA[prod][cc]['25'][m][0] || 0);
+          });
+        });
+      } else {
+        if (!PROD_CH_DATA[prod][ch]) continue;
+        ms.forEach(function(m){ if(PROD_CH_DATA[prod][ch]['26'] && PROD_CH_DATA[prod][ch]['26'][m]) s26 += (PROD_CH_DATA[prod][ch]['26'][m][0] || 0); });
+        ms.forEach(function(m){ if(PROD_CH_DATA[prod][ch]['25'] && PROD_CH_DATA[prod][ch]['25'][m]) s25 += (PROD_CH_DATA[prod][ch]['25'][m][0] || 0); });
+      }
+      if (s26 > 0) prodSales.push({ name: prod, s26: s26/1000, s25: s25/1000 });
     }
   }
   prodSales.sort(function(a,b){ return b.s26 - a.s26; });
@@ -3300,9 +3332,67 @@ function drawChProdTable() {
   if (pgNext) { pgNext.disabled = chprodS.page >= totalPages-1; pgNext.style.opacity = chprodS.page>=totalPages-1?'0.4':'1'; }
 
   // 계정값 계산 함수
+  var _chprodAllChs = ch === '전체' && typeof PROD_CH_DATA !== 'undefined'
+    ? Object.keys(Object.keys(PROD_CH_DATA).reduce(function(s,p){Object.keys(PROD_CH_DATA[p]).forEach(function(c){s[c]=1;});return s;},{}))
+    : null;
   function getProdAcct(prodName, yr2, acct) {
     // 채널 전체(prodName=null): _chAcctSum 그대로 사용
     if (!prodName) return _chAcctSum(ch, yr2, acct, ms) / 1000000;
+
+    // ch='전체'인 경우 모든 채널 재귀 합산
+    if (ch === '전체') {
+      var allChs2 = _chprodAllChs || [];
+      return allChs2.reduce(function(t, cc) {
+        var savedCh = ch;
+        // 임시로 ch를 cc로 교체해서 계산 (closure 이용)
+        return t + (function(c2) {
+          if (acct === '01. 매출액') {
+            if (typeof PROD_CH_ACCT_DATA === 'undefined' || !PROD_CH_ACCT_DATA[prodName]) return 0;
+            var tot2 = 0;
+            for (var d1k2 in PROD_CH_ACCT_DATA[prodName]) {
+              var cd2 = PROD_CH_ACCT_DATA[prodName][d1k2][c2];
+              if (!cd2 || !cd2[yr2] || !cd2[yr2].sales) continue;
+              ms.forEach(function(m){ tot2 += (cd2[yr2].sales[m] || 0); });
+            }
+            return tot2 / 1000000;
+          }
+          if (acct === '02. 매출원가') {
+            var contrib2 = 0;
+            if (typeof PROD_CH_DATA !== 'undefined' && PROD_CH_DATA[prodName] && PROD_CH_DATA[prodName][c2] && PROD_CH_DATA[prodName][c2][yr2]) {
+              var yrD2 = PROD_CH_DATA[prodName][c2][yr2];
+              ms.forEach(function(m){ contrib2 += (yrD2[m] ? yrD2[m][1] : 0); });
+            }
+            var prodS2 = 0;
+            if (typeof PROD_CH_ACCT_DATA !== 'undefined' && PROD_CH_ACCT_DATA[prodName]) {
+              for (var d1k3 in PROD_CH_ACCT_DATA[prodName]) {
+                var cd3 = PROD_CH_ACCT_DATA[prodName][d1k3][c2];
+                if (!cd3 || !cd3[yr2] || !cd3[yr2].sales) continue;
+                ms.forEach(function(m){ prodS2 += (cd3[yr2].sales[m] || 0); });
+              }
+            }
+            var sell2 = 0;
+            var sa2 = ['03. 지급수수료','04. 시장개척비','05. 시험개발비','06. 운반비','07. 선전광고료','08. 용역비','09. 전자상거래지급수수료'];
+            if (typeof PROD_CH_ACCT_DATA !== 'undefined' && PROD_CH_ACCT_DATA[prodName]) {
+              for (var d1k4 in PROD_CH_ACCT_DATA[prodName]) {
+                var chD4 = PROD_CH_ACCT_DATA[prodName][d1k4][c2];
+                if (!chD4 || !chD4[yr2]) continue;
+                sa2.forEach(function(sa){ if(!chD4[yr2][sa]) return; ms.forEach(function(m){ sell2 += (chD4[yr2][sa][m]||0); }); });
+              }
+            }
+            return (prodS2 - contrib2 - sell2) / 1000000;
+          }
+          // 03~09
+          if (typeof PROD_CH_ACCT_DATA === 'undefined' || !PROD_CH_ACCT_DATA[prodName]) return 0;
+          var tot3 = 0;
+          for (var d1k5 in PROD_CH_ACCT_DATA[prodName]) {
+            var chD5 = PROD_CH_ACCT_DATA[prodName][d1k5][c2];
+            if (!chD5 || !chD5[yr2] || !chD5[yr2][acct]) continue;
+            ms.forEach(function(m){ tot3 += (chD5[yr2][acct][m] || 0); });
+          }
+          return tot3 / 1000000;
+        })(cc);
+      }, 0);
+    }
 
     // 01. 매출액: PROD_CH_ACCT_DATA의 sales 키로 품목별 값
     if (acct === '01. 매출액') {
@@ -3550,7 +3640,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
 
 // ────────────────────────────────────────────────────
 // 품목별 채널별 탭
-const prodchS = { prod: null, page: 0, d1: '판매사업', period: '누계', showRate: false };
+const prodchS = { prod: null, page: 0, d1: '판매사업', period: '누계', showRate: false, feeExpand: false };
 
 function renderProdchTab() {
   if (typeof MDATA === 'undefined') return;
@@ -3572,7 +3662,9 @@ function renderProdchTab() {
 
   var listEl = document.getElementById('prodch-list');
   if (!listEl) return;
-  var html = '';
+  var html = '<div onclick="selectProdch(\'전체합계\')" style="padding:5px 8px;cursor:pointer;font-size:11px;border-radius:4px;margin-bottom:4px;border:1px solid #C8D8EA;'
+    + (prodchS.prod==='전체합계' ? 'background:#1B3D6F;color:#fff;font-weight:700;' : 'background:#EAF0FB;color:#1B3D6F;font-weight:600;')
+    + '">전체합계</div>';
   prods.forEach(function(p) {
     var isActive = prodchS.prod === p.name;
     var esc = p.name.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
@@ -3661,7 +3753,8 @@ function moveProdchPage(dir) {
 
 function _drawProdchTable() {
   var prodName = prodchS.prod;
-  if (!prodName || typeof PROD_CH_DATA === 'undefined' || !PROD_CH_DATA[prodName]) {
+  var isTotalProd = (prodName === '전체합계');
+  if (!prodName || (!isTotalProd && (typeof PROD_CH_DATA === 'undefined' || !PROD_CH_DATA[prodName]))) {
     var lg = document.getElementById('prodch-loading');
     if (lg) lg.style.display = 'none';
     var ew = document.getElementById('prodch-table-wrap');
@@ -3671,26 +3764,27 @@ function _drawProdchTable() {
 
   var titleEl = document.getElementById('prodch-detail-title');
   var subEl = document.getElementById('prodch-detail-sub');
-  if (titleEl) titleEl.textContent = prodName;
+  if (titleEl) titleEl.textContent = isTotalProd ? '전체 합계' : prodName;
 
   var {fm, tm} = _getFromTo();
   var isCumul = prodchS.period === '누계';
   var ms = isCumul ? Array.from({length:tm-fm+1},function(_,i){return fm+i;}) : [tm];
   if (subEl) subEl.textContent = (isCumul ? fm+'~'+tm+'월 누계' : tm+'월 당월') + ' | 단위: 백만원 / %';
 
-  var prodData = PROD_CH_DATA[prodName];
+  var prodData = isTotalProd ? null : PROD_CH_DATA[prodName];
 
   var allMs12 = Array.from({length:12},function(_,i){return i+1;});
-  var chKeys = Object.keys(prodData).filter(function(ch) {
-    var d = prodData[ch] && prodData[ch]['26'];
-    return d && allMs12.some(function(m){ return d[String(m)] && d[String(m)][0]; });
-  }).sort(function(a,b) {
-    var sa = allMs12.reduce(function(t,m){ return t+((prodData[a]['26']&&prodData[a]['26'][String(m)])?prodData[a]['26'][String(m)][0]:0); },0);
-    var sb = allMs12.reduce(function(t,m){ return t+((prodData[b]['26']&&prodData[b]['26'][String(m)])?prodData[b]['26'][String(m)][0]:0); },0);
-    return sb-sa;
-  });
 
   function chGetVal(ch, yr2, idx) {
+    if (isTotalProd) {
+      if (ch === '__total__') {
+        return Object.keys(CH_DATA).filter(function(c){return c!=='부가세';}).reduce(function(t,cc){return t+chGetVal(cc,yr2,idx);},0);
+      }
+      var d = CH_DATA[ch]; if (!d) return 0;
+      var tot = 0;
+      Object.keys(d).forEach(function(d1k){ var yr=d[d1k][yr2]; if(yr) ms.forEach(function(m){ tot+=(yr[String(m)]?yr[String(m)][idx]:0); }); });
+      return tot;
+    }
     if (ch === '__total__') {
       return chKeys.reduce(function(t,cc) {
         var d = prodData[cc] && prodData[cc][yr2];
@@ -3701,6 +3795,17 @@ function _drawProdchTable() {
     if (!d) return 0;
     return ms.reduce(function(t,m){ return t+(d[String(m)]?d[String(m)][idx]:0); },0);
   }
+
+  var chKeys = isTotalProd
+    ? Object.keys(CH_DATA).filter(function(ch){return ch!=='부가세'&&CH_DATA[ch];}).sort(function(a,b){return chGetVal(b,'26',0)-chGetVal(a,'26',0);})
+    : Object.keys(prodData).filter(function(ch) {
+        var d = prodData[ch] && prodData[ch]['26'];
+        return d && allMs12.some(function(m){ return d[String(m)] && d[String(m)][0]; });
+      }).sort(function(a,b) {
+        var sa = allMs12.reduce(function(t,m){ return t+((prodData[a]['26']&&prodData[a]['26'][String(m)])?prodData[a]['26'][String(m)][0]:0); },0);
+        var sb = allMs12.reduce(function(t,m){ return t+((prodData[b]['26']&&prodData[b]['26'][String(m)])?prodData[b]['26'][String(m)][0]:0); },0);
+        return sb-sa;
+      });
   function chS(ch,yr){ return chGetVal(ch,yr,0); }
   function chC(ch,yr){ return chGetVal(ch,yr,1); }
 
@@ -3721,8 +3826,28 @@ function _drawProdchTable() {
   // 계정 데이터 캐시 (품목 선택 시 1회 집계)
   var _acctCache = {};
   (function() {
-    if (typeof PROD_CH_ACCT_DATA === 'undefined' || !PROD_CH_ACCT_DATA[prodName]) return;
     ['25','26'].forEach(function(yr2) { _acctCache[yr2] = {}; });
+    if (isTotalProd) {
+      // 전체합계: CH_ACCT_DATA에서 채널별 합산
+      if (typeof CH_ACCT_DATA === 'undefined') return;
+      Object.keys(CH_ACCT_DATA).filter(function(c){return c!=='부가세';}).forEach(function(ch) {
+        ['25','26'].forEach(function(yr2) {
+          Object.keys(CH_ACCT_DATA[ch]).forEach(function(d1k) {
+            var chD = CH_ACCT_DATA[ch][d1k][yr2];
+            if (!chD) return;
+            Object.keys(chD).forEach(function(acctKey) {
+              if (!_acctCache[yr2][acctKey]) _acctCache[yr2][acctKey] = {__total__: 0};
+              var monthD = chD[acctKey];
+              var sum = ms.reduce(function(t,m) { return t + (monthD[String(m)] || 0); }, 0);
+              _acctCache[yr2][acctKey][ch] = (_acctCache[yr2][acctKey][ch] || 0) + sum;
+              _acctCache[yr2][acctKey]['__total__'] += sum;
+            });
+          });
+        });
+      });
+      return;
+    }
+    if (typeof PROD_CH_ACCT_DATA === 'undefined' || !PROD_CH_ACCT_DATA[prodName]) return;
     Object.keys(PROD_CH_ACCT_DATA[prodName]).forEach(function(d1k) {
       var acctRoot = PROD_CH_ACCT_DATA[prodName][d1k];
       if (!acctRoot) return;
@@ -3817,10 +3942,12 @@ function _drawProdchTable() {
   ];
 
   rows.forEach(function(row) {
+    if (row.key.match(/^0[3-9]/) && !prodchS.feeExpand) return;
     var rowBg = row.bold ? 'background:#F4F8FD;' : (row.isGrp ? 'background:#FAFBFD;' : '');
     var rowFont = row.bold ? 'font-weight:700;' : '';
     var indentPad = 'padding-left:'+(6+row.indent*12)+'px;';
-    h += '<tr style="'+rowBg+'"><td style="'+tdL+indentPad+rowFont+'">'+row.label+'</td>';
+    var feeToggle = row.key==='sf' ? '<span onclick="prodchS.feeExpand=!prodchS.feeExpand;_drawProdchTable();" style="cursor:pointer;margin-left:6px;font-size:10px;color:#1565C0;">'+(prodchS.feeExpand?'▲ 접기':'▼ 펼치기')+'</span>' : '';
+    h += '<tr style="'+rowBg+'"><td style="'+tdL+indentPad+rowFont+'">'+row.label+feeToggle+'</td>';
 
     showChs.forEach(function(ch, ci) {
       var isBdr = ci < showChs.length-1;
