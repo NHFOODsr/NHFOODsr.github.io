@@ -2051,7 +2051,8 @@ function _fmtPp(v) {
 }
 function _col(v) { return v==null||!isFinite(v) ? '' : (v>=0?'color:#1EB86F':'color:#E84040'); }
 function toggleDashFee() { dashS.feeExpand = !dashS.feeExpand; renderDashboardTable(); }
-function toggleProdchFee() { prodchS.feeExpand = !prodchS.feeExpand; _drawProdchTable(); }
+function toggleProdchFee() { prodchS.feeExpand = !prodchS.feeExpand; if(!prodchS.feeExpand) prodchS.feeSubExpand=false; _drawProdchTable(); }
+function toggleProdchFeeSub() { prodchS.feeSubExpand = !prodchS.feeSubExpand; _drawProdchTable(); }
 function toggleChProdFee() { chprodS.feeExpanded = !chprodS.feeExpanded; drawChProdTable(); }
 function _sumSC(yr, ms, prod, d1filter) {
   const d1map = (MDATA[prod] || {});
@@ -3540,8 +3541,16 @@ function drawChProdTable() {
 
   // 지급수수료 FEE 세부 함수
   function getChProdFeeNote(pn, yr2, ng) {
+    if (pn !== null) {
+      // 품목별: PROD_FEE_DATA 사용
+      if (typeof PROD_FEE_DATA === 'undefined' || !PROD_FEE_DATA[pn]) return 0;
+      var chKey = ch === '전체' ? '전체' : ch;
+      var src = PROD_FEE_DATA[pn][chKey];
+      if (!src || !src[yr2] || !src[yr2][ng]) return 0;
+      var t=0; ms.forEach(function(m){t+=(src[yr2][ng][m]||0);}); return t/1000;
+    }
+    // pn === null (전체 열): FEE_NOTE_DATA 사용
     if (typeof FEE_NOTE_DATA === 'undefined') return 0;
-    if (pn !== null) return 0;
     if (ch === '전체') {
       var total = 0;
       Object.keys(FEE_NOTE_DATA).filter(function(c){return c!=='부가세';}).forEach(function(cc) {
@@ -3650,7 +3659,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
 
 // ────────────────────────────────────────────────────
 // 품목별 채널별 탭
-const prodchS = { prod: null, page: 0, d1: '판매사업', period: '누계', showRate: false, feeExpand: false };
+const prodchS = { prod: null, page: 0, d1: '판매사업', period: '누계', showRate: false, feeExpand: false, feeSubExpand: false };
 
 function renderProdchTab() {
   if (typeof MDATA === 'undefined') return;
@@ -3959,7 +3968,8 @@ function _drawProdchTable() {
     var rowFont = row.bold ? 'font-weight:700;' : '';
     var indentPad = 'padding-left:'+(6+row.indent*12)+'px;';
     var feeToggle = row.key==='sf' ? '<span onclick="toggleProdchFee()" style="cursor:pointer;margin-left:6px;font-size:10px;color:#1565C0;">'+(prodchS.feeExpand?'▲ 접기':'▼ 펼치기')+'</span>' : '';
-    h += '<tr style="'+rowBg+'"><td style="'+tdL+indentPad+rowFont+'">'+row.label+feeToggle+'</td>';
+    var feeSubToggle = (row.key==='03. 지급수수료' && prodchS.feeExpand) ? '<span onclick="toggleProdchFeeSub()" style="cursor:pointer;margin-left:6px;font-size:10px;color:#1565C0;">'+(prodchS.feeSubExpand?'▲ 접기':'▼ 세부')+'</span>' : '';
+    h += '<tr style="'+rowBg+'"><td style="'+tdL+indentPad+rowFont+'">'+row.label+feeToggle+feeSubToggle+'</td>';
 
     showChs.forEach(function(ch, ci) {
       var isBdr = ci < showChs.length-1;
@@ -4012,6 +4022,49 @@ function _drawProdchTable() {
       }
     });
     h += '</tr>';
+    // 지급수수료 세부 펼치기
+    if (row.key === '03. 지급수수료' && prodchS.feeExpand && prodchS.feeSubExpand) {
+      var _feeGrps = ['판매수수료','물량지원수수료','김치인건비보정','물량지원수수료(샘플)','미구분'];
+      _feeGrps.forEach(function(ng) {
+        h += '<tr style="background:#F5F8FF;"><td style="'+tdL+'padding-left:42px;font-size:10px;color:#4D6278;">└ '+ng+'</td>';
+        showChs.forEach(function(ch, ci) {
+          var isBdr = ci < showChs.length-1;
+          var colSt = isBdr ? bdr : '';
+          var gv26, gv25;
+          if (isTotalProd) {
+            if (typeof FEE_NOTE_DATA === 'undefined') { gv26=0; gv25=0; }
+            else if (ch === '__total__') {
+              gv26=0; gv25=0;
+              Object.keys(FEE_NOTE_DATA).filter(function(c){return c!=='부가세';}).forEach(function(cc){
+                var s2=FEE_NOTE_DATA[cc]&&FEE_NOTE_DATA[cc]['전체'];
+                if(!s2) return;
+                if(s2['26']&&s2['26'][ng]) ms.forEach(function(m){gv26+=(s2['26'][ng][m]||0);});
+                if(s2['25']&&s2['25'][ng]) ms.forEach(function(m){gv25+=(s2['25'][ng][m]||0);});
+              });
+              gv26/=1e6; gv25/=1e6;
+            } else {
+              gv26=0; gv25=0;
+              var fs=FEE_NOTE_DATA[ch]&&FEE_NOTE_DATA[ch]['전체'];
+              if(fs&&fs['26']&&fs['26'][ng]) ms.forEach(function(m){gv26+=(fs['26'][ng][m]||0);});
+              if(fs&&fs['25']&&fs['25'][ng]) ms.forEach(function(m){gv25+=(fs['25'][ng][m]||0);});
+              gv26/=1e6; gv25/=1e6;
+            }
+          } else {
+            gv26=0; gv25=0;
+            if (typeof PROD_FEE_DATA !== 'undefined' && PROD_FEE_DATA[prodName]) {
+              var chKey2 = ch === '__total__' ? '전체' : ch;
+              var fp = PROD_FEE_DATA[prodName][chKey2];
+              if(fp&&fp['26']&&fp['26'][ng]) ms.forEach(function(m){gv26+=(fp['26'][ng][m]||0);});
+              if(fp&&fp['25']&&fp['25'][ng]) ms.forEach(function(m){gv25+=(fp['25'][ng][m]||0);});
+              gv26/=1e6; gv25/=1e6;
+            }
+          }
+          var d=gv26-gv25; var grow2=(gv25!==0)?(d/Math.abs(gv25)):null;
+          h += '<td style="'+tdR+'font-size:10px;">'+_fmtM(gv26)+'</td><td style="'+tdR+'color:#8A9BB0;font-size:10px;">'+_fmtM(gv25)+'</td><td style="'+tdR+colSt+_col(grow2)+'font-size:10px;">'+_fmtGrow(grow2,false)+'</td>';
+        });
+        h += '</tr>';
+      });
+    }
   });
   h += '</tbody>';
 
