@@ -2403,5 +2403,32 @@ function closeUpdateModal() {
 }
 checkUpdateModal();
 </script>
-<div id="upcoming-modal-overlay" onclick="if(event.target===this)closeUpcomingModal()"><div id="upcoming-modal"><div class="um-title"></div><div id="upcoming-modal-body"></div><button class="um-close" onclick="closeUpcomingModal()">✕</button></div></div></body>
+<div id="upcoming-modal-overlay" onclick="if(event.target===this)closeUpcomingModal()"><div id="upcoming-modal"><div class="um-title"></div><div id="upcoming-modal-body"></div><button class="um-close" onclick="closeUpcomingModal()">✕</button></div></div><script id="npd-embed">
+(function(){
+  var tab=null,links=document.querySelectorAll('a[href*="script.google.com/macros"]');
+  for(var i=0;i<links.length;i++){ if(links[i].textContent.indexOf('NPD')>=0){tab=links[i];break;} }
+  if(!tab) return;
+  var bar=tab.parentElement, own=null, kids=bar.children;
+  for(var j=0;j<kids.length;j++){ if(kids[j]!==tab && /EBF0F7/i.test(kids[j].getAttribute('style')||'')) own=kids[j]; }
+  var offCss=tab.getAttribute('style'), ownCss=own?own.getAttribute('style'):'';
+  var onCss=offCss.replace(/background:[^;]+;/,'background:#EBF0F7;').replace(/color:[^;]+;/,'color:#1B3D6F;').replace(/font-weight:\d+/,'font-weight:700');
+  var ownOff=ownCss.replace(/background:#EBF0F7/i,'background:rgba(255,255,255,0.10)').replace(/color:#1B3D6F/i,'color:rgba(255,255,255,0.60)').replace(/font-weight:\d+/,'font-weight:600');
+  var ov=document.createElement('div');
+  ov.style.cssText='display:none;position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#fff';
+  var fr=document.createElement('iframe');
+  fr.style.cssText='width:100%;height:100%;border:0';
+  fr.setAttribute('title','NPD프로세스');
+  ov.appendChild(fr); document.body.appendChild(ov);
+  function open(){
+    ov.style.top=bar.getBoundingClientRect().bottom+'px';
+    if(!fr.src) fr.src=tab.href;
+    ov.style.display='block'; tab.setAttribute('style',onCss); if(own) own.setAttribute('style',ownOff);
+  }
+  function close(){ ov.style.display='none'; tab.setAttribute('style',offCss); if(own) own.setAttribute('style',ownCss); }
+  tab.addEventListener('click',function(e){ if(e.ctrlKey||e.metaKey||e.shiftKey||e.button) return; e.preventDefault(); open(); });
+  if(own) own.addEventListener('click',function(e){ if(ov.style.display==='block'){ e.preventDefault(); e.stopPropagation(); close(); } },true);
+  window.addEventListener('resize',function(){ if(ov.style.display==='block') ov.style.top=bar.getBoundingClientRect().bottom+'px'; });
+})();
+</script>
+</body>
 </html>
